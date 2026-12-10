@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyBooks WordWise</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <h1 data-i18n="app.title">MyBooks WordWise</h1>
+      <p class="sub" data-i18n="app.sub">为英文书生成 Kindle 生词注释或 EPUB 注解版。</p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 data-i18n="settings.title">生成设置</h2>
+      </div>
+
+      <div class="book-picker">
+        <div class="search-row">
+          <input id="search" type="search" data-i18n-attr="placeholder:search.placeholder;aria-label:search.placeholder" placeholder="搜索书名或作者" />
+          <button id="search-btn" class="btn btn--outline" data-i18n="search.button">搜索</button>
+        </div>
+        <div id="book-list" class="book-list" role="radiogroup" data-i18n-attr="aria-label:settings.book">
+          <div class="empty" data-i18n="list.loading">正在读取书库…</div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <span class="field-label" data-i18n="settings.format">文件格式</span>
+          <div id="format-group" class="seg" role="radiogroup"></div>
+        </div>
+        <div class="field">
+          <span class="field-label" data-i18n="settings.target">目标设备</span>
+          <div id="target-group" class="seg" role="radiogroup">
+            <button type="button" class="seg-btn" data-target="kindle" data-i18n="target.kindle">Kindle</button>
+            <button type="button" class="seg-btn" data-target="epub" data-i18n="target.epub">EPUB 阅读器</button>
+          </div>
+        </div>
+
+        <div class="field field--wide">
+          <span class="field-label" data-i18n="settings.difficulty">难度级别</span>
+          <div id="difficulty-group" class="seg seg--levels" role="radiogroup">
+            <button type="button" class="seg-btn" data-level="1"><b>1</b><span data-i18n="level.1">最生僻</span></button>
+            <button type="button" class="seg-btn" data-level="2"><b>2</b><span data-i18n="level.2">较生僻</span></button>
+            <button type="button" class="seg-btn" data-level="3"><b>3</b><span data-i18n="level.3">中等</span></button>
+            <button type="button" class="seg-btn" data-level="4"><b>4</b><span data-i18n="level.4">较常见</span></button>
+            <button type="button" class="seg-btn" data-level="5"><b>5</b><span data-i18n="level.5">最常见</span></button>
+          </div>
+          <p class="hint" id="level-hint"></p>
+        </div>
+
+        <div class="field">
+          <span class="field-label" data-i18n="settings.glossLang">释义语言</span>
+          <div id="gloss-group" class="seg" role="radiogroup">
+            <button type="button" class="seg-btn" data-gloss="zh" data-i18n="gloss.zh">中文</button>
+            <button type="button" class="seg-btn" data-gloss="en" data-i18n="gloss.en">英文</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="dict-base" data-i18n="settings.dictBase">词典服务地址</label>
+          <input id="dict-base" type="url" autocomplete="off" data-i18n-attr="placeholder:settings.dictBasePlaceholder" placeholder="https://mybooks.top/dict" />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="dict-token" data-i18n="settings.dictToken">词典 Token</label>
+          <input id="dict-token" type="text" autocomplete="off" spellcheck="false" />
+          <p class="hint" data-i18n="settings.tokenHint">只显示末 4 位，留空则保持原值。</p>
+        </div>
+
+        <div class="field field--wide switch-row" id="import-row">
+          <div>
+            <span class="field-label" data-i18n="settings.import">注解版入库</span>
+            <p class="hint" data-i18n="settings.importHint">生成后作为一本新书加入书库，原书不受影响。</p>
+          </div>
+          <label class="switch">
+            <input id="import-toggle" type="checkbox" checked data-i18n-attr="aria-label:settings.import" />
+            <span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card-foot">
+        <span id="settings-status" class="status" role="status" aria-live="polite"></span>
+        <button id="preview-btn" class="btn btn--outline" data-i18n="action.preview">预检</button>
+        <button id="start-btn" class="btn btn--primary" data-i18n="action.start" disabled>开始生成</button>
+      </div>
+    </section>
+
+    <section class="card" id="preview-card" hidden>
+      <div class="card-head">
+        <h2 data-i18n="preview.title">预检结果</h2>
+        <span id="preview-language" class="badge"></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="pv-occurrences">0</span><span class="stat-label" data-i18n="preview.occurrences">注释位置</span></div>
+        <div class="stat"><span class="stat-value" id="pv-lemmas">0</span><span class="stat-label" data-i18n="preview.lemmas">去重词条</span></div>
+        <div class="stat"><span class="stat-value" id="pv-cached">0</span><span class="stat-label" data-i18n="preview.cached">已有释义</span></div>
+        <div class="stat"><span class="stat-value" id="pv-fetch">0</span><span class="stat-label" data-i18n="preview.toFetch">需联网查询</span></div>
+      </div>
+      <p class="notice notice--warn" id="language-warning" hidden data-i18n="preview.languageWarning">这本书的语言不是英文，仍可继续生成。</p>
+    </section>
+
+    <section class="card" id="task-card" hidden>
+      <div class="card-head">
+        <h2 data-i18n="task.title">生成任务</h2>
+        <span id="task-state" class="badge"></span>
+      </div>
+      <div class="progress-row">
+        <div class="progress" id="task-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="task-bar"></i></div>
+        <span id="task-percent">0%</span>
+      </div>
+      <p class="hint" id="task-message" role="status" aria-live="polite"></p>
+
+      <div id="task-result" hidden>
+        <div class="stats">
+          <div class="stat"><span class="stat-value" id="rs-occurrences">0</span><span class="stat-label" data-i18n="result.annotations">注释数量</span></div>
+          <div class="stat"><span class="stat-value" id="rs-lemmas">0</span><span class="stat-label" data-i18n="result.lemmas">词条数量</span></div>
+          <div class="stat"><span class="stat-value" id="rs-fetched">0</span><span class="stat-label" data-i18n="result.fetched">新查询</span></div>
+          <div class="stat"><span class="stat-value" id="rs-missing">0</span><span class="stat-label" data-i18n="result.missing">未收录</span></div>
+          <div class="stat"><span class="stat-value" id="rs-klld">0</span><span class="stat-label" data-i18n="result.klld">词典库总量</span></div>
+        </div>
+        <p class="notice notice--success" id="import-note" hidden></p>
+        <div id="downloads" class="downloads"></div>
+        <div id="install-panel" class="install" hidden>
+          <h3 data-i18n="install.title">Kindle 安装步骤</h3>
+          <ol>
+            <li data-i18n="install.step1">解压 zip 包。</li>
+            <li data-i18n="install.step2">把 azw3 文件和同名 .sdr 文件夹复制到 Kindle 的 documents 目录。</li>
+            <li data-i18n="install.step3">把 kll.en.zh.klld 复制到 system/kll 目录，替换前先备份。</li>
+            <li data-i18n="install.step4">弹出 Kindle 并重启。</li>
+            <li data-i18n="install.step5">打开书，在阅读设置里把 Word Wise 语言设为中文，然后开启 Word Wise。</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="card-foot">
+        <span id="task-status" class="status" role="status" aria-live="polite"></span>
+        <button id="resume-btn" class="btn btn--primary" data-i18n="action.resume" hidden>继续生成</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/toolbox-bridge.js"></script>
+  <script src="lib/i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

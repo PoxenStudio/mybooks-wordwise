@@ -2,6 +2,9 @@ dist/
 __pycache__/
 *.pyc
 .DS_Store
-.mypy_cache/
-.toolbuilder.json
-.docs/
+tests/.cache/
+.trae-html-share-packages/
+/test/*.epub
+/test/*.azw3
+/test/out/
+/test/output/

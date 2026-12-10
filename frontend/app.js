@@ -1,0 +1,565 @@
+(function () {
+  'use strict';
+
+  const bridge = window.MyBooksToolBridge || {};
+  const i18n = window.MyBooksToolI18n.create();
+  const t = (key, params) => i18n.t(key, params);
+  const $ = (id) => document.getElementById(id);
+  const TASK_KEY = 'wordwise.taskId';
+  const FORMAT_TARGET = { AZW3: 'kindle', EPUB: 'epub' };
+
+  const state = {
+    books: [],
+    book: null,
+    fmt: '',
+    target: 'kindle',
+    difficulty: 5,
+    gloss: 'zh',
+    importToLibrary: true,
+    taskId: null,
+    task: null,
+    pollTimer: null,
+    saveTimer: null,
+  };
+
+  function api(path, options) {
+    return bridge.fetch(path, options);
+  }
+
+  function apiPost(path, body) {
+    return api(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+  }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"]/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+    }[ch]));
+  }
+
+  function isEnglish(code) {
+    return /^(en|eng)([-_].*)?$/i.test(String(code || ''));
+  }
+
+  function errorText(err, fallback) {
+    const message = t('err.' + err);
+    if (message !== 'err.' + err) {
+      return message;
+    }
+    return fallback || t('err.internal');
+  }
+
+  function applyTheme() {
+    const theme = bridge.theme === 'dark' ? 'dark' : 'light';
+    document.body.setAttribute('data-theme', theme);
+  }
+
+  function setStatus(id, text, tone) {
+    const node = $(id);
+    node.textContent = text || '';
+    node.style.color = tone === 'error' ? 'var(--danger)' : (tone === 'success' ? 'var(--success)' : '');
+  }
+
+  function activeSeg(selector, attr, value) {
+    document.querySelectorAll(selector + ' .seg-btn').forEach((btn) => {
+      const active = btn.getAttribute(attr) === String(value);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function refreshLevelLabels() {
+    document.querySelectorAll('#difficulty-group .seg-btn').forEach((btn) => {
+      const level = btn.getAttribute('data-level');
+      const label = t('level.' + level);
+      btn.setAttribute('aria-label', level + ' · ' + label);
+      btn.title = label;
+    });
+  }
+
+  function renderLevelHint() {
+    $('level-hint').textContent = t('level.range', { level: state.difficulty });
+  }
+
+  function renderFormats() {
+    const group = $('format-group');
+    group.innerHTML = '';
+    const formats = state.book ? state.book.formats : [];
+    formats.forEach((fmt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'seg-btn';
+      btn.setAttribute('data-fmt', fmt);
+      btn.textContent = fmt;
+      btn.addEventListener('click', () => pickFormat(fmt));
+      group.appendChild(btn);
+    });
+    if (!formats.length) {
+      const empty = document.createElement('span');
+      empty.className = 'hint';
+      empty.style.padding = '10px 12px';
+      empty.textContent = t('msg.noBook');
+      group.appendChild(empty);
+    }
+    activeSeg('#format-group', 'data-fmt', state.fmt);
+  }
+
+  function pickFormat(fmt) {
+    state.fmt = fmt;
+    state.target = FORMAT_TARGET[fmt] || state.target;
+    activeSeg('#format-group', 'data-fmt', state.fmt);
+    activeSeg('#target-group', 'data-target', state.target);
+    updateAvailability();
+    saveSettings();
+  }
+
+  function pickTarget(target) {
+    if ($('target-group').querySelector('[data-target="' + target + '"]').disabled) {
+      return;
+    }
+    state.target = target;
+    activeSeg('#target-group', 'data-target', state.target);
+    updateAvailability();
+    saveSettings();
+  }
+
+  function pickDifficulty(level) {
+    state.difficulty = level;
+    activeSeg('#difficulty-group', 'data-level', state.difficulty);
+    renderLevelHint();
+    saveSettings();
+  }
+
+  function pickGloss(gloss) {
+    state.gloss = gloss;
+    activeSeg('#gloss-group', 'data-gloss', state.gloss);
+    saveSettings();
+  }
+
+  function updateAvailability() {
+    const formats = state.book ? state.book.formats : [];
+    const busy = !!(state.task && ['running', 'paused'].indexOf(state.task.state) !== -1);
+    const kindleButton = $('target-group').querySelector('[data-target="kindle"]');
+    const epubButton = $('target-group').querySelector('[data-target="epub"]');
+    kindleButton.disabled = formats.indexOf('AZW3') === -1;
+    epubButton.disabled = formats.indexOf('EPUB') === -1;
+    $('import-row').hidden = state.target !== 'epub';
+    $('start-btn').disabled = busy || !state.book || !state.fmt;
+    $('preview-btn').disabled = busy || !state.book || !state.fmt;
+  }
+
+  function renderBooks() {
+    const list = $('book-list');
+    if (!state.books.length) {
+      list.innerHTML = '<div class="empty">' + esc(t('list.empty')) + '</div>';
+      return;
+    }
+    list.innerHTML = '';
+    state.books.forEach((book) => {
+      const row = document.createElement('label');
+      row.className = 'book-row' + (state.book && state.book.id === book.id ? ' is-selected' : '');
+      const meta = t('list.meta', {
+        author: book.author || '—',
+        formats: (book.formats || []).join(' / '),
+      });
+      row.innerHTML = '<input type="radio" name="wordwise-book" value="' + book.id + '">' +
+        '<span class="book-title">' + esc(book.title || ('#' + book.id)) + '</span>' +
+        '<span class="book-meta">' + esc(meta) + '</span>';
+      row.querySelector('input').checked = !!(state.book && state.book.id === book.id);
+      row.querySelector('input').addEventListener('change', () => selectBook(book));
+      list.appendChild(row);
+    });
+  }
+
+  function selectBook(book) {
+    state.book = book;
+    const formats = book.formats || [];
+    state.fmt = formats.indexOf('AZW3') !== -1 ? 'AZW3' : (formats[0] || '');
+    state.target = FORMAT_TARGET[state.fmt] || 'kindle';
+    document.querySelectorAll('.book-row').forEach((row) => row.classList.remove('is-selected'));
+    renderBooks();
+    renderFormats();
+    activeSeg('#target-group', 'data-target', state.target);
+    updateAvailability();
+  }
+
+  function loadBooks() {
+    const search = $('search').value.trim();
+    $('book-list').innerHTML = '<div class="empty">' + esc(t('list.loading')) + '</div>';
+    api('books?page=1&num=100&search=' + encodeURIComponent(search))
+      .then((rsp) => {
+        if (rsp.err !== 'ok') {
+          throw rsp;
+        }
+        state.books = (rsp.data && rsp.data.items) || [];
+        const current = state.book && state.books.find((item) => item.id === state.book.id);
+        if (current) {
+          state.book = current;
+        } else if (state.books.length) {
+          selectBook(state.books[0]);
+          return;
+        } else {
+          state.book = null;
+          state.fmt = '';
+        }
+        renderBooks();
+        renderFormats();
+        updateAvailability();
+      })
+      .catch((err) => {
+        $('book-list').innerHTML = '<div class="empty">' +
+          esc(errorText(err && err.err, err && err.msg)) + '</div>';
+      });
+  }
+
+  function loadSettings() {
+    return api('settings').then((rsp) => {
+      if (rsp.err !== 'ok') {
+        throw rsp;
+      }
+      const data = rsp.data || {};
+      state.difficulty = Number(data.difficulty) || 5;
+      state.gloss = data.gloss_lang === 'en' ? 'en' : 'zh';
+      state.target = data.target === 'epub' ? 'epub' : 'kindle';
+      state.importToLibrary = data.import_to_library !== false;
+      $('dict-base').value = data.dict_base || '';
+      $('dict-token').value = '';
+      $('dict-token').placeholder = data.dict_token || 'sk-...';
+      $('import-toggle').checked = state.importToLibrary;
+      activeSeg('#difficulty-group', 'data-level', state.difficulty);
+      activeSeg('#gloss-group', 'data-gloss', state.gloss);
+      activeSeg('#target-group', 'data-target', state.target);
+      renderLevelHint();
+      updateAvailability();
+    }).catch(() => {
+      renderLevelHint();
+    });
+  }
+
+  function collectSettings() {
+    const payload = {
+      difficulty: state.difficulty,
+      gloss_lang: state.gloss,
+      target: state.target,
+      dict_base: $('dict-base').value.trim(),
+      import_to_library: $('import-toggle').checked,
+    };
+    const token = $('dict-token').value.trim();
+    if (token) {
+      payload.dict_token = token;
+    }
+    return payload;
+  }
+
+  function saveSettings() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      apiPost('settings', collectSettings())
+        .then((rsp) => {
+          if (rsp.err !== 'ok') {
+            throw rsp;
+          }
+          setStatus('settings-status', t('settings.saved'), 'success');
+          if (rsp.data && rsp.data.dict_token) {
+            $('dict-token').value = '';
+            $('dict-token').placeholder = rsp.data.dict_token;
+          }
+        })
+        .catch((err) => {
+          setStatus('settings-status', errorText(err && err.err, err && err.msg), 'error');
+        });
+    }, 300);
+  }
+
+  function jobParams() {
+    return {
+      book_id: state.book.id,
+      fmt: state.fmt,
+      target: state.target,
+      difficulty: state.difficulty,
+      gloss_lang: state.gloss,
+      import_to_library: $('import-toggle').checked,
+    };
+  }
+
+  function preview() {
+    if (!state.book) {
+      setStatus('settings-status', t('msg.noBook'), 'error');
+      return;
+    }
+    $('preview-btn').disabled = true;
+    setStatus('settings-status', t('task.waiting'));
+    apiPost('preview', jobParams())
+      .then((rsp) => {
+        if (rsp.err !== 'ok') {
+          throw rsp;
+        }
+        const data = rsp.data || {};
+        $('preview-card').hidden = false;
+        $('pv-occurrences').textContent = data.occurrences || 0;
+        $('pv-lemmas').textContent = data.lemmas || 0;
+        $('pv-cached').textContent = data.cached || 0;
+        $('pv-fetch').textContent = data.to_fetch || 0;
+        $('preview-language').textContent = t('preview.language', { lang: data.language || '—' });
+        $('language-warning').hidden = isEnglish(data.language);
+        setStatus('settings-status', '');
+      })
+      .catch((err) => {
+        setStatus('settings-status', errorText(err && err.err, err && err.msg), 'error');
+      })
+      .finally(() => {
+        updateAvailability();
+      });
+  }
+
+  function start() {
+    if (!state.book) {
+      setStatus('settings-status', t('msg.noBook'), 'error');
+      return;
+    }
+    $('start-btn').disabled = true;
+    setStatus('settings-status', t('task.waiting'));
+    apiPost('start', jobParams())
+      .then((rsp) => {
+        if (rsp.err !== 'ok') {
+          throw rsp;
+        }
+        state.taskId = rsp.data.task_id;
+        localStorage.setItem(TASK_KEY, state.taskId);
+        $('task-card').hidden = false;
+        $('task-result').hidden = true;
+        setStatus('settings-status', '');
+        poll();
+      })
+      .catch((err) => {
+        setStatus('settings-status', errorText(err && err.err, err && err.msg), 'error');
+        updateAvailability();
+      });
+  }
+
+  function poll() {
+    if (!state.taskId) {
+      return;
+    }
+    clearTimeout(state.pollTimer);
+    api('progress?task_id=' + encodeURIComponent(state.taskId))
+      .then((rsp) => {
+        if (rsp.err !== 'ok') {
+          throw rsp;
+        }
+        renderTask(rsp.data || {});
+        if (['running'].indexOf(rsp.data.state) !== -1) {
+          state.pollTimer = setTimeout(poll, 2000);
+        }
+      })
+      .catch((err) => {
+        if (err && err.err === 'task.not_found') {
+          localStorage.removeItem(TASK_KEY);
+          state.taskId = null;
+          $('task-card').hidden = true;
+          return;
+        }
+        state.pollTimer = setTimeout(poll, 4000);
+      });
+  }
+
+  function renderTask(task) {
+    state.task = task;
+    const order = ['running', 'paused', 'done', 'failed'];
+    const current = order.indexOf(task.state) === -1 ? 'running' : task.state;
+    $('task-card').hidden = false;
+    $('task-state').textContent = t('task.state.' + current);
+    $('task-state').className = 'badge badge--' + {
+      running: 'running', paused: 'warning', done: 'success', failed: 'danger',
+    }[current];
+    $('task-message').textContent = stageText(task);
+    const percent = progressPercent(task);
+    $('task-percent').textContent = percent + '%';
+    $('task-bar').style.width = percent + '%';
+    $('task-progress').setAttribute('aria-valuenow', String(percent));
+    $('resume-btn').hidden = ['paused', 'failed'].indexOf(task.state) === -1;
+
+    const busy = task.state === 'running' || task.state === 'paused';
+    $('start-btn').disabled = busy || !state.book;
+    $('preview-btn').disabled = busy || !state.book;
+
+    if (task.state === 'done') {
+      renderResult(task.result || {});
+      setStatus('task-status', '');
+    } else if (task.state === 'paused') {
+      $('task-result').hidden = true;
+      setStatus('task-status', t('task.pausedHint'), '');
+    } else if (task.state === 'failed') {
+      $('task-result').hidden = true;
+      setStatus('task-status', t('task.failedHint', {
+        msg: errorText(task.message, task.error),
+      }), 'error');
+    } else {
+      setStatus('task-status', '');
+    }
+  }
+
+  function stageText(task) {
+    if (task.state === 'done') {
+      return '';
+    }
+    if (task.state === 'failed') {
+      return errorText(task.message, task.error);
+    }
+    if (task.state === 'paused') {
+      return t('err.' + task.message) !== 'err.' + task.message ? t('err.' + task.message) : t('task.pausedHint');
+    }
+    if (task.stage === 'fetch' && task.total) {
+      return t('task.stage.fetch', { done: task.done || 0, total: task.total });
+    }
+    const key = 'task.stage.' + (task.stage || 'extract');
+    return t(key) === key ? t('task.waiting') : t(key);
+  }
+
+  function progressPercent(task) {
+    if (task.state === 'done') {
+      return 100;
+    }
+    if (task.stage === 'fetch' && task.total) {
+      return Math.min(95, 15 + Math.floor(75 * (task.done || 0) / task.total));
+    }
+    if (task.stage === 'match') {
+      return 15;
+    }
+    if (task.stage === 'write') {
+      return 90;
+    }
+    return task.state === 'running' ? 5 : 0;
+  }
+
+  function renderResult(result) {
+    $('task-result').hidden = false;
+    $('rs-occurrences').textContent = result.occurrences || 0;
+    $('rs-lemmas').textContent = result.lemmas || 0;
+    $('rs-fetched').textContent = result.fetched || 0;
+    $('rs-missing').textContent = result.missing || 0;
+    $('rs-klld').textContent = result.klld_total || 0;
+
+    const files = result.files || [];
+    const imported = files[0] && files[0].imported_book_id;
+    const importFailed = files[0] && files[0].import_failed;
+    $('import-note').hidden = !imported && !importFailed;
+    if (imported) {
+      $('import-note').className = 'notice notice--success';
+      $('import-note').textContent = t('result.imported', { id: imported });
+    } else if (importFailed) {
+      $('import-note').className = 'notice notice--warn';
+      $('import-note').textContent = t('result.importFailed');
+    }
+
+    const downloads = $('downloads');
+    downloads.innerHTML = '';
+    files.forEach((file) => {
+      const link = document.createElement('a');
+      link.className = 'download-link';
+      link.href = downloadUrl(result.download_token, file.name);
+      link.textContent = t('action.download') + ' · ' + file.name;
+      downloads.appendChild(link);
+    });
+    $('install-panel').hidden = !(state.task && state.task.target === 'kindle' &&
+      files.some((file) => /\.zip$/i.test(file.name)));
+  }
+
+  function downloadUrl(token, name) {
+    const toolId = bridge.toolId || 'wordwise';
+    return '/api/toolbox/tool/' + toolId + '/download?token=' +
+      encodeURIComponent(token) + '&name=' + encodeURIComponent(name);
+  }
+
+  function resume() {
+    if (!state.taskId) {
+      return;
+    }
+    $('resume-btn').disabled = true;
+    apiPost('resume', { task_id: state.taskId })
+      .then((rsp) => {
+        if (rsp.err !== 'ok') {
+          throw rsp;
+        }
+        poll();
+      })
+      .catch((err) => {
+        setStatus('task-status', errorText(err && err.err, err && err.msg), 'error');
+      })
+      .finally(() => {
+        $('resume-btn').disabled = false;
+      });
+  }
+
+  function restoreTask() {
+    let taskId = null;
+    try {
+      taskId = localStorage.getItem(TASK_KEY);
+    } catch (err) {
+      taskId = null;
+    }
+    if (!taskId) {
+      return;
+    }
+    state.taskId = taskId;
+    $('task-card').hidden = false;
+    poll();
+  }
+
+  function refreshTexts() {
+    document.title = t('app.title');
+    renderLevelHint();
+    refreshLevelLabels();
+    if (state.books.length) {
+      renderBooks();
+    }
+    if (state.task) {
+      renderTask(state.task);
+    }
+  }
+
+  function bind() {
+    $('search-btn').addEventListener('click', loadBooks);
+    $('search').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        loadBooks();
+      }
+    });
+    $('preview-btn').addEventListener('click', preview);
+    $('start-btn').addEventListener('click', start);
+    $('resume-btn').addEventListener('click', resume);
+    $('target-group').querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => pickTarget(btn.getAttribute('data-target')));
+    });
+    $('difficulty-group').querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => pickDifficulty(Number(btn.getAttribute('data-level'))));
+    });
+    $('gloss-group').querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => pickGloss(btn.getAttribute('data-gloss')));
+    });
+    $('import-toggle').addEventListener('change', () => {
+      state.importToLibrary = $('import-toggle').checked;
+      saveSettings();
+    });
+    $('dict-base').addEventListener('change', saveSettings);
+    $('dict-token').addEventListener('change', saveSettings);
+  }
+
+  applyTheme();
+  if (bridge.onThemeChange) {
+    bridge.onThemeChange(applyTheme);
+  }
+  i18n.onChange(refreshTexts);
+  i18n.ready.then(() => {
+    i18n.applyDom(document);
+    bind();
+    renderLevelHint();
+    refreshLevelLabels();
+    loadSettings().then(loadBooks);
+    restoreTask();
+  });
+})();

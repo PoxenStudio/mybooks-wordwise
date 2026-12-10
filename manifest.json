@@ -1,0 +1,28 @@
+{
+  "tool_id": "wordwise",
+  "name": "生词注释",
+  "description": "为英文 EPUB/AZW3 生成 Kindle Word Wise 生词注释，并为 EPUB 生成注音脚注版",
+  "revision": "0.1.0",
+  "author": "PoxenStudio",
+  "publish_date": "2026-12-10",
+  "core_api_version": "1.5.0",
+  "entry_backend": "tool.WordwiseTool",
+  "entry_frontend": "index.html",
+  "page": "wordwise",
+  "repo_url": "https://github.com/PoxenStudio/mybooks-wordwise",
+  "locales": [
+    "zh",
+    "zh-TW",
+    "en"
+  ],
+  "default_locale": "zh",
+  "api_routes": [
+    { "path": "books", "handler": "tool.BooksHandler" },
+    { "path": "settings", "handler": "tool.SettingsHandler" },
+    { "path": "preview", "handler": "tool.PreviewHandler" },
+    { "path": "start", "handler": "tool.StartHandler" },
+    { "path": "progress", "handler": "tool.ProgressHandler" },
+    { "path": "resume", "handler": "tool.ResumeHandler" },
+    { "path": "download", "handler": "tool.DownloadHandler" }
+  ]
+}
