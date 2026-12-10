@@ -261,7 +261,7 @@ input::placeholder { color: var(--muted); }
 .book-meta {
   margin-left: auto;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -293,7 +293,7 @@ input::placeholder { color: var(--muted); }
 .hint {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .seg {
@@ -341,7 +341,7 @@ input::placeholder { color: var(--muted); }
 }
 
 .seg--levels .seg-btn b { font-size: 15px; }
-.seg--levels .seg-btn span { font-size: 11px; opacity: 0.8; }
+.seg--levels .seg-btn span { font-size: 12px; opacity: 0.8; }
 
 .switch-row {
   flex-direction: row;
@@ -453,7 +453,7 @@ input::placeholder { color: var(--muted); }
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .progress-row {
@@ -466,7 +466,7 @@ input::placeholder { color: var(--muted); }
 .progress {
   flex: 1 1 auto;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--surface-strong);
   overflow: hidden;
 }
@@ -552,7 +552,7 @@ input::placeholder { color: var(--muted); }
 @media (max-width: 720px) {
   .page { padding: 32px 16px 72px; }
   .settings-grid { grid-template-columns: 1fr; }
-  .page-head h1 { font-size: 30px; }
+  .page-head h1 { font-size: 32px; }
   .book-meta { display: none; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat {

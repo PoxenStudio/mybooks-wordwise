@@ -84,8 +84,9 @@ def _safe_title(title: str) -> str:
 
 
 def _client(config: dict) -> DictClient:
+    base, token = settings.resolve_dict(config)
     try:
-        return DictClient(config["dict_base"], config["dict_token"])
+        return DictClient(base, token)
     except ValueError as err:
         raise ToolError("dict.bad_address", str(err)) from err
 
@@ -574,7 +575,7 @@ class SettingsHandler(BaseHandler):
                 current["dict_base"] = settings.normalize_base_url(str(body["dict_base"]))
             except ValueError:
                 return {"err": "params.invalid", "msg": "invalid dict base url"}
-        for key in ("difficulty", "gloss_lang", "target", "import_to_library"):
+        for key in ("difficulty", "gloss_lang", "target", "dict_mode", "import_to_library"):
             if key in body:
                 current[key] = body[key]
         current = settings.normalize_config(current)

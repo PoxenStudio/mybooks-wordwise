@@ -18,10 +18,13 @@ DEFAULT_CONFIG = {
     "difficulty": 5,
     "gloss_lang": "zh",
     "target": "kindle",
+    "dict_mode": "default",
     "dict_base": DEFAULT_DICT_BASE,
     "dict_token": default_token(),
     "import_to_library": True,
 }
+
+DICT_MODES = ("default", "custom")
 
 DIFFICULTY_MIN = 1
 DIFFICULTY_MAX = 5
@@ -121,8 +124,35 @@ def normalize_config(raw: dict) -> dict:
     config["dict_base"] = dict_base if is_valid_base_url(str(dict_base)) else DEFAULT_DICT_BASE
     token = raw.get("dict_token")
     config["dict_token"] = token.strip() if isinstance(token, str) and token.strip() else config["dict_token"]
+    config["dict_mode"] = _dict_mode(raw)
     config["import_to_library"] = raw.get("import_to_library", True) is not False
     return config
+
+
+def _dict_mode(raw: dict) -> str:
+    mode = str(raw.get("dict_mode") or "")
+    if mode in DICT_MODES:
+        return mode
+    base = raw.get("dict_base")
+    if isinstance(base, str) and base.strip():
+        try:
+            if normalize_base_url(base) != DEFAULT_DICT_BASE:
+                return "custom"
+        except ValueError:
+            pass
+    token = raw.get("dict_token")
+    if isinstance(token, str) and token.strip() and token.strip() != default_token():
+        return "custom"
+    return "default"
+
+
+def resolve_dict(config: dict) -> tuple:
+    if (config or {}).get("dict_mode") == "custom":
+        return (
+            config.get("dict_base") or DEFAULT_DICT_BASE,
+            config.get("dict_token") or default_token(),
+        )
+    return DEFAULT_DICT_BASE, default_token()
 
 
 def is_english_language(code: str) -> bool:

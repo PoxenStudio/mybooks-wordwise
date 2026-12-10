@@ -15,6 +15,7 @@
     target: 'kindle',
     difficulty: 5,
     gloss: 'zh',
+    dictMode: 'default',
     importToLibrary: true,
     taskId: null,
     task: null,
@@ -69,6 +70,28 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function bindSegKeyboard(selector) {
+    const group = document.querySelector(selector);
+    if (!group) {
+      return;
+    }
+    group.addEventListener('keydown', (event) => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(event.key) === -1) {
+        return;
+      }
+      const buttons = Array.from(group.querySelectorAll('.seg-btn')).filter((btn) => !btn.disabled);
+      const current = buttons.indexOf(document.activeElement);
+      if (current === -1) {
+        return;
+      }
+      event.preventDefault();
+      const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+      const next = buttons[(current + step + buttons.length) % buttons.length];
+      next.focus();
+      next.click();
     });
   }
 
@@ -137,6 +160,19 @@
   function pickGloss(gloss) {
     state.gloss = gloss;
     activeSeg('#gloss-group', 'data-gloss', state.gloss);
+    saveSettings();
+  }
+
+  function renderDictMode() {
+    const custom = state.dictMode === 'custom';
+    $('dict-base-field').hidden = !custom;
+    $('dict-token-field').hidden = !custom;
+    activeSeg('#dict-mode-group', 'data-dict-mode', state.dictMode);
+  }
+
+  function pickDictMode(mode) {
+    state.dictMode = mode === 'custom' ? 'custom' : 'default';
+    renderDictMode();
     saveSettings();
   }
 
@@ -224,6 +260,7 @@
       const data = rsp.data || {};
       state.difficulty = Number(data.difficulty) || 5;
       state.gloss = data.gloss_lang === 'en' ? 'en' : 'zh';
+      state.dictMode = data.dict_mode === 'custom' ? 'custom' : 'default';
       state.target = data.target === 'epub' ? 'epub' : 'kindle';
       state.importToLibrary = data.import_to_library !== false;
       $('dict-base').value = data.dict_base || '';
@@ -233,9 +270,11 @@
       activeSeg('#difficulty-group', 'data-level', state.difficulty);
       activeSeg('#gloss-group', 'data-gloss', state.gloss);
       activeSeg('#target-group', 'data-target', state.target);
+      renderDictMode();
       renderLevelHint();
       updateAvailability();
     }).catch(() => {
+      renderDictMode();
       renderLevelHint();
     });
   }
@@ -245,12 +284,15 @@
       difficulty: state.difficulty,
       gloss_lang: state.gloss,
       target: state.target,
-      dict_base: $('dict-base').value.trim(),
+      dict_mode: state.dictMode,
       import_to_library: $('import-toggle').checked,
     };
-    const token = $('dict-token').value.trim();
-    if (token) {
-      payload.dict_token = token;
+    if (state.dictMode === 'custom') {
+      payload.dict_base = $('dict-base').value.trim();
+      const token = $('dict-token').value.trim();
+      if (token) {
+        payload.dict_token = token;
+      }
     }
     return payload;
   }
@@ -258,21 +300,28 @@
   function saveSettings() {
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(() => {
-      apiPost('settings', collectSettings())
-        .then((rsp) => {
-          if (rsp.err !== 'ok') {
-            throw rsp;
-          }
+      persistSettings()
+        .then(() => {
           setStatus('settings-status', t('settings.saved'), 'success');
-          if (rsp.data && rsp.data.dict_token) {
-            $('dict-token').value = '';
-            $('dict-token').placeholder = rsp.data.dict_token;
-          }
         })
         .catch((err) => {
           setStatus('settings-status', errorText(err && err.err, err && err.msg), 'error');
         });
     }, 300);
+  }
+
+  function persistSettings() {
+    clearTimeout(state.saveTimer);
+    return apiPost('settings', collectSettings()).then((rsp) => {
+      if (rsp.err !== 'ok') {
+        throw rsp;
+      }
+      if (rsp.data && rsp.data.dict_token) {
+        $('dict-token').value = '';
+        $('dict-token').placeholder = rsp.data.dict_token;
+      }
+      return rsp;
+    });
   }
 
   function jobParams() {
@@ -293,7 +342,8 @@
     }
     $('preview-btn').disabled = true;
     setStatus('settings-status', t('task.waiting'));
-    apiPost('preview', jobParams())
+    persistSettings()
+      .then(() => apiPost('preview', jobParams()))
       .then((rsp) => {
         if (rsp.err !== 'ok') {
           throw rsp;
@@ -323,7 +373,8 @@
     }
     $('start-btn').disabled = true;
     setStatus('settings-status', t('task.waiting'));
-    apiPost('start', jobParams())
+    persistSettings()
+      .then(() => apiPost('start', jobParams()))
       .then((rsp) => {
         if (rsp.err !== 'ok') {
           throw rsp;
@@ -535,11 +586,19 @@
     $('target-group').querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => pickTarget(btn.getAttribute('data-target')));
     });
+    bindSegKeyboard('#format-group');
+    bindSegKeyboard('#target-group');
+    bindSegKeyboard('#difficulty-group');
+    bindSegKeyboard('#gloss-group');
+    bindSegKeyboard('#dict-mode-group');
     $('difficulty-group').querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => pickDifficulty(Number(btn.getAttribute('data-level'))));
     });
     $('gloss-group').querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => pickGloss(btn.getAttribute('data-gloss')));
+    });
+    $('dict-mode-group').querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => pickDictMode(btn.getAttribute('data-dict-mode')));
     });
     $('import-toggle').addEventListener('change', () => {
       state.importToLibrary = $('import-toggle').checked;

@@ -30,20 +30,20 @@
 
       <div class="settings-grid">
         <div class="field">
-          <span class="field-label" data-i18n="settings.format">文件格式</span>
-          <div id="format-group" class="seg" role="radiogroup"></div>
+          <span class="field-label" id="format-label" data-i18n="settings.format">文件格式</span>
+          <div id="format-group" class="seg" role="radiogroup" aria-labelledby="format-label"></div>
         </div>
         <div class="field">
-          <span class="field-label" data-i18n="settings.target">目标设备</span>
-          <div id="target-group" class="seg" role="radiogroup">
+          <span class="field-label" id="target-label" data-i18n="settings.target">目标设备</span>
+          <div id="target-group" class="seg" role="radiogroup" aria-labelledby="target-label">
             <button type="button" class="seg-btn" data-target="kindle" data-i18n="target.kindle">Kindle</button>
             <button type="button" class="seg-btn" data-target="epub" data-i18n="target.epub">EPUB 阅读器</button>
           </div>
         </div>
 
         <div class="field field--wide">
-          <span class="field-label" data-i18n="settings.difficulty">难度级别</span>
-          <div id="difficulty-group" class="seg seg--levels" role="radiogroup">
+          <span class="field-label" id="difficulty-label" data-i18n="settings.difficulty">难度级别</span>
+          <div id="difficulty-group" class="seg seg--levels" role="radiogroup" aria-labelledby="difficulty-label">
             <button type="button" class="seg-btn" data-level="1"><b>1</b><span data-i18n="level.1">最生僻</span></button>
             <button type="button" class="seg-btn" data-level="2"><b>2</b><span data-i18n="level.2">较生僻</span></button>
             <button type="button" class="seg-btn" data-level="3"><b>3</b><span data-i18n="level.3">中等</span></button>
@@ -54,19 +54,27 @@
         </div>
 
         <div class="field">
-          <span class="field-label" data-i18n="settings.glossLang">释义语言</span>
-          <div id="gloss-group" class="seg" role="radiogroup">
+          <span class="field-label" id="gloss-label" data-i18n="settings.glossLang">释义语言</span>
+          <div id="gloss-group" class="seg" role="radiogroup" aria-labelledby="gloss-label">
             <button type="button" class="seg-btn" data-gloss="zh" data-i18n="gloss.zh">中文</button>
             <button type="button" class="seg-btn" data-gloss="en" data-i18n="gloss.en">英文</button>
           </div>
         </div>
 
         <div class="field">
+          <span class="field-label" id="dict-mode-label" data-i18n="settings.dictService">词典服务</span>
+          <div id="dict-mode-group" class="seg" role="radiogroup" aria-labelledby="dict-mode-label">
+            <button type="button" class="seg-btn" data-dict-mode="default" data-i18n="dictMode.default">MyBooks 词典服务</button>
+            <button type="button" class="seg-btn" data-dict-mode="custom" data-i18n="dictMode.custom">自定义</button>
+          </div>
+        </div>
+
+        <div class="field" id="dict-base-field" hidden>
           <label class="field-label" for="dict-base" data-i18n="settings.dictBase">词典服务地址</label>
           <input id="dict-base" type="url" autocomplete="off" data-i18n-attr="placeholder:settings.dictBasePlaceholder" placeholder="https://mybooks.top/dict" />
         </div>
 
-        <div class="field">
+        <div class="field" id="dict-token-field" hidden>
           <label class="field-label" for="dict-token" data-i18n="settings.dictToken">词典 Token</label>
           <input id="dict-token" type="text" autocomplete="off" spellcheck="false" />
           <p class="hint" data-i18n="settings.tokenHint">只显示末 4 位，留空则保持原值。</p>
