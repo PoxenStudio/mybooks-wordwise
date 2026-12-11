@@ -10,6 +10,7 @@ class LemmaIndex:
         )
         self._local = threading.local()
         self._meta = None
+        self._forms = None
 
     def _conn(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)
@@ -25,6 +26,7 @@ class LemmaIndex:
         if conn is not None:
             conn.close()
             self._local.conn = None
+        self._forms = None
 
     def meta(self, key: str, default=None):
         if self._meta is None:
@@ -37,6 +39,19 @@ class LemmaIndex:
             return max(1, int(self.meta("max_phrase_words", "1")))
         except (TypeError, ValueError):
             return 1
+
+    def _load_forms(self) -> dict:
+        rows = self._conn().execute(
+            """
+            SELECT f.form, f.lemma, l.difficulty, l.pos
+            FROM forms f JOIN lemmas l ON l.lemma = f.lemma
+            ORDER BY f.form, CASE WHEN f.lemma = f.form THEN 0 ELSE 1 END, f.lemma
+            """
+        )
+        forms = {}
+        for form, lemma, difficulty, pos in rows:
+            forms.setdefault(form, (lemma, difficulty, pos or ""))
+        return forms
 
     def lookup(self, form: str) -> list:
         rows = self._conn().execute(
@@ -51,5 +66,6 @@ class LemmaIndex:
         return [(lemma, difficulty, pos or "") for lemma, difficulty, pos in rows]
 
     def resolve(self, form: str):
-        rows = self.lookup(form)
-        return rows[0] if rows else None
+        if self._forms is None:
+            self._forms = self._load_forms()
+        return self._forms.get(form)

@@ -158,12 +158,13 @@
     if ($('target-group').querySelector('[data-target="' + target + '"]').disabled) {
       return;
     }
-    state.target = target;
     const fmt = target === 'kindle' ? 'AZW3' : 'EPUB';
-    if (state.book && (state.book.formats || []).indexOf(fmt) !== -1) {
-      state.fmt = fmt;
-      activeSeg('#format-group', 'data-fmt', state.fmt);
+    if (!state.book || (state.book.formats || []).indexOf(fmt) === -1) {
+      return;
     }
+    state.target = target;
+    state.fmt = fmt;
+    activeSeg('#format-group', 'data-fmt', state.fmt);
     activeSeg('#target-group', 'data-target', state.target);
     updateAvailability();
     saveSettings();
@@ -202,6 +203,13 @@
     const epubButton = $('target-group').querySelector('[data-target="epub"]');
     kindleButton.disabled = formats.indexOf('AZW3') === -1;
     epubButton.disabled = formats.indexOf('EPUB') === -1;
+    kindleButton.title = kindleButton.disabled ? t('target.kindleNeedsAzw3') : '';
+    epubButton.title = epubButton.disabled ? t('target.epubNeedsEpub') : '';
+    const targetHint = kindleButton.disabled
+      ? t('target.kindleNeedsAzw3')
+      : (epubButton.disabled ? t('target.epubNeedsEpub') : '');
+    $('target-hint').textContent = targetHint;
+    $('target-hint').hidden = !targetHint;
     $('import-row').hidden = state.target !== 'epub';
     $('start-btn').disabled = busy || !state.book || !state.fmt;
     $('preview-btn').disabled = busy || !state.book || !state.fmt;
@@ -535,13 +543,13 @@
       if (!task.total) {
         return 5;
       }
-      return Math.min(15, 5 + Math.floor(10 * (task.done || 0) / task.total));
+      return Math.min(35, 5 + Math.floor(30 * (task.done || 0) / task.total));
     }
     if (task.stage === 'fetch' && task.total) {
-      return Math.min(95, 15 + Math.floor(75 * (task.done || 0) / task.total));
+      return Math.min(90, 35 + Math.floor(55 * (task.done || 0) / task.total));
     }
     if (task.stage === 'match') {
-      return 15;
+      return 35;
     }
     if (task.stage === 'write') {
       return 90;

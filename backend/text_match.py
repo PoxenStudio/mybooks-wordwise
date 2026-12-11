@@ -68,7 +68,7 @@ def match_text(text: str, index, max_difficulty: int) -> list:
             break
         if best is not None:
             hits.append(best)
-            position += len(tokenize(best.surface))
+            position += count
         else:
             position += 1
     return hits

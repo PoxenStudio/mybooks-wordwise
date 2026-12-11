@@ -191,10 +191,14 @@ def _parse_job_params(body: dict) -> dict:
     fmt = str(body.get("fmt") or "").upper()
     if fmt not in settings.FORMAT_TARGETS:
         raise ToolError("params.invalid", "invalid fmt")
-    target = settings.FORMAT_TARGETS[fmt]
-    requested_target = str(body.get("target") or "")
-    if requested_target and requested_target not in settings.TARGETS:
+    target = str(body.get("target") or settings.FORMAT_TARGETS[fmt])
+    if target not in settings.TARGETS:
         raise ToolError("params.invalid", "invalid target")
+    if settings.FORMAT_TARGETS[fmt] != target:
+        raise ToolError(
+            "format.convert_required",
+            "convert the book to the target format before processing",
+        )
     try:
         difficulty = int(body.get("difficulty", 5))
     except (TypeError, ValueError) as err:
@@ -664,17 +668,33 @@ def _preview_epub_hits(path: str, index, difficulty: int, progress=None) -> list
             archive.extractall(extract_dir)
         opf_root, opf_path = _read_opf(extract_dir)
         spine = list(_spine_files(opf_root, opf_path, extract_dir))
+        sizes = []
+        for xhtml in spine:
+            try:
+                sizes.append(os.path.getsize(xhtml))
+            except OSError:
+                sizes.append(0)
+        total_bytes = sum(sizes) or len(spine)
         if progress:
-            progress(0, len(spine))
+            progress(0, total_bytes)
         hits = []
-        for number, xhtml in enumerate(spine, 1):
+        done_bytes = 0
+        last_report = 0
+        for number, xhtml in enumerate(spine):
             with open(xhtml, "rb") as stream:
                 raw = stream.read()
             text = raw.decode(_detect_encoding(raw), errors="replace")
-            for _start, _raw, plain in _segments(text):
+            text_size = max(1, len(text))
+            for start, _raw, plain in _segments(text):
                 hits.extend(match_text(plain, index, difficulty))
+                if progress:
+                    position = done_bytes + int(sizes[number] * start / text_size)
+                    if position - last_report >= max(1, total_bytes // 100):
+                        last_report = position
+                        progress(position, total_bytes)
+            done_bytes += sizes[number]
             if progress:
-                progress(number, len(spine))
+                progress(done_bytes, total_bytes)
         return hits
     finally:
         shutil.rmtree(extract_dir, ignore_errors=True)

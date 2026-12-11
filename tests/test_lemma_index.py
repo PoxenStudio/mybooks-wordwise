@@ -51,6 +51,29 @@ class LemmaIndexTest(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertIsNotNone(self.index.resolve(row[0]))
 
+    def test_resolve_loads_forms_once(self):
+        class CountingIndex(LemmaIndex):
+            def __init__(self, path):
+                super().__init__(path)
+                self.lookups = 0
+
+            def lookup(self, form):
+                self.lookups += 1
+                return super().lookup(form)
+
+        index = CountingIndex(self.index.path)
+        try:
+            self.assertIsNone(index._forms)
+            self.assertIsNotNone(index.resolve("appellations"))
+            forms = index._forms
+            self.assertIsNotNone(forms)
+            self.assertIsNotNone(index.resolve("appellations"))
+            self.assertIsNone(index.resolve("zzzznotaword"))
+            self.assertIs(index._forms, forms)
+            self.assertEqual(index.lookups, 0)
+        finally:
+            index.close()
+
 
 if __name__ == "__main__":
     unittest.main()
