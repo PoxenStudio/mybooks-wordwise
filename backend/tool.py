@@ -243,13 +243,13 @@ def _unique_lemmas(hits: list) -> list:
 
 
 class WordwiseTool(BaseTool):
-    service_item_name = "生词注释"
+    service_item_name = "生词注释生成器"
 
     @staticmethod
     def info():
         return {
             "tool_id": TOOL_ID,
-            "name": "生词注释",
+            "name": "生词注释生成器",
             "description": "为英文 EPUB/AZW3 生成 Kindle Word Wise 生词注释，并为 EPUB 生成注音脚注版",
             "revision": "0.1.0",
             "author": "PoxenStudio",
