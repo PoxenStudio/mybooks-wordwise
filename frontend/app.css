@@ -180,6 +180,14 @@ input:focus-visible,
   outline-offset: 2px;
 }
 
+.switch input:disabled {
+  cursor: not-allowed;
+}
+
+.switch.is-disabled span {
+  opacity: 0.55;
+}
+
 .card-foot {
   display: flex;
   align-items: center;

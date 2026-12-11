@@ -1,6 +1,6 @@
 {
   "app.title": "MyBooks WordWise",
-  "app.sub": "為英文書產生 Kindle 生詞註釋，或帶注音與註腳的 EPUB 註解版。",
+  "app.sub": "為英文書產生 Kindle 生詞註釋，或帶注音與註腳的 EPUB 註解版。可以在支持生詞本(WordWise)的閱讀器上查看, 如Kindle和MyReader。",
   "settings.title": "產生設定",
   "settings.book": "書籍",
   "search.placeholder": "搜尋書名或作者",
@@ -33,6 +33,9 @@
   "settings.tokenHint": "只顯示末 4 位，留空則維持原值。",
   "settings.import": "註解版入庫",
   "settings.importHint": "產生後作為一本新書加入書庫，原書不受影響。",
+  "settings.importLocked": "本次任務沿用建立時的設定（{value}），開關修改僅對下次產生生效。",
+  "settings.importOn": "入庫",
+  "settings.importOff": "不入庫",
   "settings.saved": "設定已儲存",
   "settings.saveFailed": "設定儲存失敗",
   "action.preview": "預檢",

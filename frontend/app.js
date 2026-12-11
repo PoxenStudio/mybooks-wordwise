@@ -211,6 +211,15 @@
     $('target-hint').textContent = targetHint;
     $('target-hint').hidden = !targetHint;
     $('import-row').hidden = state.target !== 'epub';
+    const locked = !!(state.task && ['running', 'paused', 'failed'].indexOf(state.task.state) !== -1);
+    $('import-toggle').disabled = locked;
+    $('import-toggle').closest('.switch').classList.toggle('is-disabled', locked);
+    $('import-lock-hint').hidden = !locked;
+    if (locked) {
+      $('import-lock-hint').textContent = t('settings.importLocked', {
+        value: t(state.task.import_to_library === false ? 'settings.importOff' : 'settings.importOn'),
+      });
+    }
     $('start-btn').disabled = busy || !state.book || !state.fmt;
     $('preview-btn').disabled = busy || !state.book || !state.fmt;
   }
@@ -498,9 +507,7 @@
     }
     $('resume-btn').hidden = ['paused', 'failed'].indexOf(task.state) === -1;
 
-    const busy = task.state === 'running' || task.state === 'paused';
-    $('start-btn').disabled = busy || !state.book;
-    $('preview-btn').disabled = busy || !state.book;
+    updateAvailability();
 
     if (task.state === 'done') {
       renderResult(task.result || {});
