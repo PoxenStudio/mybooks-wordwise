@@ -33,6 +33,12 @@ FETCH_WORKERS = 4
 PROGRESS_EVERY = 50
 
 _TASK_LOCK = threading.Lock()
+_CLEANUP_LOCK = threading.Lock()
+_RECOVER_LOCK = threading.Lock()
+_CONFIG_LOCK = threading.Lock()
+TASK_RETENTION_SECONDS = 6 * 3600
+_PROCESS_STARTED = int(time.time())
+_RECOVERED = False
 
 
 class ToolError(Exception):
@@ -69,6 +75,76 @@ def _write_task(task: dict) -> None:
         os.replace(tmp, path)
 
 
+def _recover_interrupted_tasks() -> None:
+    global _RECOVERED
+    if _RECOVERED:
+        return
+    with _RECOVER_LOCK:
+        if _RECOVERED:
+            return
+        _RECOVERED = True
+        recovered = 0
+        try:
+            names = os.listdir(_tasks_dir())
+        except OSError as err:
+            logging.warning("%s recover scan failed: %s", LOG, err)
+            return
+        for name in names:
+            if not name.endswith(".json"):
+                continue
+            task_id = name[:-5]
+            try:
+                task = _read_task(task_id)
+            except (OSError, ValueError):
+                continue
+            if task.get("state") != "running":
+                continue
+            stamp = task.get("updated_at") or task.get("created_at") or 0
+            if stamp >= _PROCESS_STARTED:
+                continue
+            _update_task(
+                task_id, state="failed",
+                message="task.interrupted", error="service restarted",
+            )
+            recovered += 1
+        if recovered:
+            logging.warning("%s recovered %s interrupted tasks", LOG, recovered)
+
+
+def _cleanup_tasks(api) -> None:
+    cutoff = time.time() - TASK_RETENTION_SECONDS
+    removed = 0
+    with _CLEANUP_LOCK:
+        for name in os.listdir(_tasks_dir()):
+            if not name.endswith(".json"):
+                continue
+            task_id = name[:-5]
+            try:
+                task = _read_task(task_id)
+            except (OSError, ValueError):
+                continue
+            if task.get("state") not in ("done", "failed"):
+                continue
+            stamp = task.get("updated_at") or task.get("created_at")
+            if not stamp:
+                try:
+                    stamp = os.path.getmtime(_task_path(task_id))
+                except OSError:
+                    continue
+            if stamp >= cutoff:
+                continue
+            try:
+                work_dir = api.storage.get_work_dir(task_id)
+                if os.path.isdir(work_dir):
+                    shutil.rmtree(work_dir)
+                os.unlink(_task_path(task_id))
+                removed += 1
+            except OSError as err:
+                logging.warning("%s cleanup task %s failed: %s", LOG, task_id, err)
+    if removed:
+        logging.info("%s cleanup removed %s expired tasks", LOG, removed)
+
+
 def _load_config() -> dict:
     path = os.path.join(_data_root(), "config.json")
     try:
@@ -76,6 +152,17 @@ def _load_config() -> dict:
             return settings.normalize_config(json.load(stream))
     except (OSError, ValueError):
         return settings.normalize_config({})
+
+
+def _save_config(config: dict) -> None:
+    root = _data_root()
+    os.makedirs(root, exist_ok=True)
+    path = os.path.join(root, "config.json")
+    tmp = path + ".tmp"
+    with _CONFIG_LOCK:
+        with open(tmp, "w", encoding="utf-8") as stream:
+            json.dump(config, stream, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
 
 
 def _safe_title(title: str) -> str:
@@ -104,11 +191,10 @@ def _parse_job_params(body: dict) -> dict:
     fmt = str(body.get("fmt") or "").upper()
     if fmt not in settings.FORMAT_TARGETS:
         raise ToolError("params.invalid", "invalid fmt")
-    target = str(body.get("target") or "")
-    if target not in settings.TARGETS:
+    target = settings.FORMAT_TARGETS[fmt]
+    requested_target = str(body.get("target") or "")
+    if requested_target and requested_target not in settings.TARGETS:
         raise ToolError("params.invalid", "invalid target")
-    if settings.FORMAT_TARGETS[fmt] != target:
-        raise ToolError("params.invalid", "format and target mismatch")
     try:
         difficulty = int(body.get("difficulty", 5))
     except (TypeError, ValueError) as err:
@@ -128,14 +214,23 @@ def _parse_job_params(body: dict) -> dict:
     }
 
 
-def _segment_hits(html: bytes, codec: str, index, difficulty: int):
+def _segment_hits(html: bytes, codec: str, index, difficulty: int, progress=None):
     segments = []
     hits = []
+    total = max(1, len(html))
+    last = -1
     for start, escaped, plain in iter_segments(html, codec):
         matched = match_text(plain, index, difficulty)
         if matched:
             segments.append((start, escaped, matched))
             hits.extend(matched)
+        if progress:
+            percent = min(100, int(start * 100 / total))
+            if percent >= last + 2:
+                last = percent
+                progress(start, total)
+    if progress:
+        progress(total, total)
     return segments, hits
 
 
@@ -160,31 +255,59 @@ class WordwiseTool(BaseTool):
 
     @AsyncService.register_function
     def list_books(self, page: int = 1, num: int = 50, search: str = "") -> dict:
+        _recover_interrupted_tasks()
         query = (search or "").strip()
         ids = self.api.calibre.search_ids(query) if query else self.api.calibre.all_book_ids()
-        ids = sorted(ids, reverse=True)
+        timestamps = self.api.calibre.get_field_map("timestamp", ids) if ids else {}
+        ids = sorted(
+            ids,
+            key=lambda book_id: (
+                timestamps.get(book_id) is not None,
+                timestamps.get(book_id) or 0,
+                book_id,
+            ),
+            reverse=True,
+        )
         num = max(1, min(int(num or 50), 200))
         page = max(1, int(page or 1))
         total = len(ids)
         page_ids = ids[(page - 1) * num:(page - 1) * num + num]
-        titles = authors = formats = languages = {}
+        titles = authors = formats = languages = covers = {}
         if page_ids:
             titles = self.api.calibre.get_field_map("title", page_ids)
             authors = self.api.calibre.get_field_map("authors", page_ids)
             formats = self.api.calibre.get_field_map("formats", page_ids)
             languages = self.api.calibre.get_field_map("languages", page_ids)
+            try:
+                covers = self.api.calibre.get_field_map("cover", page_ids)
+            except KeyError:
+                covers = {}
         items = []
         for book_id in page_ids:
             fmt_list = [str(fmt).upper() for fmt in (formats.get(book_id) or [])]
             supported = [fmt for fmt in fmt_list if fmt in settings.FORMAT_TARGETS]
             if not supported:
                 continue
+            format_info = []
+            for fmt in fmt_list[:3]:
+                size = 0
+                path = self.api.calibre.format_abspath(book_id, fmt)
+                if path:
+                    try:
+                        size = os.path.getsize(path)
+                    except OSError:
+                        pass
+                format_info.append({"name": fmt, "size": size})
+            timestamp = timestamps.get(book_id)
             items.append({
                 "id": book_id,
                 "title": titles.get(book_id) or "",
                 "author": ", ".join(authors.get(book_id) or []),
                 "formats": supported,
+                "format_info": format_info,
                 "language": (list(languages.get(book_id) or [""]) or [""])[0],
+                "has_cover": bool(covers.get(book_id, True)),
+                "timestamp": timestamp.isoformat() if hasattr(timestamp, "isoformat") else "",
             })
         return {"items": items, "total": total, "page": page, "num": num}
 
@@ -277,6 +400,11 @@ class WordwiseTool(BaseTool):
         except Exception as err:
             logging.error("%s task %s crashed: %s", LOG, task_id, err, exc_info=True)
             _update_task(task_id, state="failed", message="internal", error=str(err))
+        finally:
+            try:
+                _cleanup_tasks(self.api)
+            except Exception as err:
+                logging.warning("%s cleanup failed: %s", LOG, err)
 
     def _run_task(self, task: dict, config: dict, work_dir: str) -> None:
         task_id = task["task_id"]
@@ -287,7 +415,22 @@ class WordwiseTool(BaseTool):
             logging.info("%s task %s stage %s %s/%s", LOG, task_id, name, done, total)
 
         stage("extract")
+        last_report = [0.0]
+
+        def report(done: int, total: int):
+            now = time.time()
+            if done < total and now - last_report[0] < 0.5:
+                return
+            last_report[0] = now
+            _update_task(
+                task_id, state="running", stage="extract", done=done, total=total
+            )
+
         source = self.resolve_source(task["book_id"], task["fmt"])
+        logging.info(
+            "%s task %s source fmt=%s path=%s",
+            LOG, task_id, task["fmt"], source["path"],
+        )
         ext = task["fmt"].lower()
         copy_path = os.path.join(work_dir, f"source.{ext}")
         shutil.copyfile(source["path"], copy_path)
@@ -295,10 +438,14 @@ class WordwiseTool(BaseTool):
         index = LemmaIndex()
         if task["fmt"] == "AZW3":
             book = prepare_azw3(copy_path, source["title"], source["authors"])
-            segments, hits = _segment_hits(book.html, book.codec, index, task["difficulty"])
+            segments, hits = _segment_hits(
+                book.html, book.codec, index, task["difficulty"], progress=report
+            )
         else:
             segments = None
-            hits = _preview_epub_hits(copy_path, index, task["difficulty"])
+            hits = _preview_epub_hits(
+                copy_path, index, task["difficulty"], progress=report
+            )
         lemmas = _unique_lemmas(hits)
         if not hits:
             raise ToolError("book.no_match", "no matched words")
@@ -503,7 +650,7 @@ def _install_text(book_name: str, dict_name: str) -> str:
     )
 
 
-def _preview_epub_hits(path: str, index, difficulty: int) -> list:
+def _preview_epub_hits(path: str, index, difficulty: int, progress=None) -> list:
     import zipfile as _zipfile
 
     from .epub_annotate import _detect_encoding, _read_opf, _segments, _spine_files
@@ -516,13 +663,18 @@ def _preview_epub_hits(path: str, index, difficulty: int) -> list:
         with _zipfile.ZipFile(path) as archive:
             archive.extractall(extract_dir)
         opf_root, opf_path = _read_opf(extract_dir)
+        spine = list(_spine_files(opf_root, opf_path, extract_dir))
+        if progress:
+            progress(0, len(spine))
         hits = []
-        for xhtml in _spine_files(opf_root, opf_path, extract_dir):
+        for number, xhtml in enumerate(spine, 1):
             with open(xhtml, "rb") as stream:
                 raw = stream.read()
             text = raw.decode(_detect_encoding(raw), errors="replace")
             for _start, _raw, plain in _segments(text):
                 hits.extend(match_text(plain, index, difficulty))
+            if progress:
+                progress(number, len(spine))
         return hits
     finally:
         shutil.rmtree(extract_dir, ignore_errors=True)
@@ -580,8 +732,8 @@ class SettingsHandler(BaseHandler):
                 current[key] = body[key]
         current = settings.normalize_config(current)
         try:
-            self.api.storage.set_config(current)
-        except RuntimeError as err:
+            _save_config(current)
+        except OSError as err:
             return {"err": "internal", "msg": str(err)}
         return {"err": "ok", "data": {"dict_token": settings.mask_token(current["dict_token"])}}
 
@@ -590,6 +742,7 @@ class PreviewHandler(BaseHandler):
     @js
     @is_admin
     async def post(self):
+        _recover_interrupted_tasks()
         try:
             params = _parse_job_params(_body(self))
         except ToolError as err:
@@ -608,6 +761,7 @@ class StartHandler(BaseHandler):
     @js
     @is_admin
     async def post(self):
+        _recover_interrupted_tasks()
         try:
             params = _parse_job_params(_body(self))
         except ToolError as err:
@@ -663,6 +817,7 @@ class ProgressHandler(BaseHandler):
     @js
     @is_admin
     async def get(self):
+        _recover_interrupted_tasks()
         task_id = self.get_argument("task_id", "")
         if not re.fullmatch(r"[0-9a-f]{16}", task_id or ""):
             return {"err": "params.invalid", "msg": "invalid task_id"}
@@ -677,6 +832,7 @@ class ResumeHandler(BaseHandler):
     @js
     @is_admin
     async def post(self):
+        _recover_interrupted_tasks()
         task_id = str(_body(self).get("task_id") or "")
         if not re.fullmatch(r"[0-9a-f]{16}", task_id):
             return {"err": "params.invalid", "msg": "invalid task_id"}
@@ -713,7 +869,7 @@ class DownloadHandler(BaseHandler):
         if entry is None:
             self.set_status(404)
             return self.write('{"err": "task.not_found"}')
-        work_dir = os.path.abspath(self.api.storage.get_work_dir(entry["task_id"]))
+        work_dir = os.path.abspath(WordwiseTool().api.storage.get_work_dir(entry["task_id"]))
         path = os.path.abspath(os.path.join(work_dir, entry["path"]))
         if not path.startswith(work_dir + os.sep) or not os.path.isfile(path):
             self.set_status(404)

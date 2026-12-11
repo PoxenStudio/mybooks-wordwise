@@ -9,7 +9,6 @@
 <body>
   <main class="page">
     <header class="page-head">
-      <h1 data-i18n="app.title">MyBooks WordWise</h1>
       <p class="sub" data-i18n="app.sub">为英文书生成 Kindle 生词注释或 EPUB 注解版。</p>
     </header>
 
@@ -92,6 +91,8 @@
         </div>
       </div>
 
+      <div class="progress progress--inline is-indeterminate" id="preview-progress" hidden aria-hidden="true"><i></i></div>
+
       <div class="card-foot">
         <span id="settings-status" class="status" role="status" aria-live="polite"></span>
         <button id="preview-btn" class="btn btn--outline" data-i18n="action.preview">预检</button>
@@ -117,6 +118,11 @@
       <div class="card-head">
         <h2 data-i18n="task.title">生成任务</h2>
         <span id="task-state" class="badge"></span>
+      </div>
+      <div class="task-info">
+        <p class="task-book" id="task-book"></p>
+        <p class="task-author" id="task-author"></p>
+        <p class="task-detail" id="task-detail"></p>
       </div>
       <div class="progress-row">
         <div class="progress" id="task-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="task-bar"></i></div>

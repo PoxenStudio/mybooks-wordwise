@@ -15,6 +15,7 @@
   --danger: #dc2626;
   --radius: 16px;
   --radius-sm: 8px;
+  --radius-xs: 4px;
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Waldenburg', 'Times New Roman', 'Songti SC', serif;
@@ -119,6 +120,7 @@ input {
   #preview-card:not([hidden]),
   #task-card:not([hidden]) { animation: none; }
   .progress i { transition: none; }
+  .progress.is-indeterminate i { animation: none; width: 100%; opacity: 0.35; }
 }
 
 .card-head {
@@ -226,7 +228,7 @@ input[type="text"] {
 input::placeholder { color: var(--muted); }
 
 .book-list {
-  max-height: 240px;
+  max-height: 320px;
   overflow: auto;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
@@ -237,7 +239,7 @@ input::placeholder { color: var(--muted); }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--hairline);
   cursor: pointer;
 }
@@ -248,20 +250,74 @@ input::placeholder { color: var(--muted); }
 
 .book-row.is-selected { background: var(--surface-strong); }
 
-.book-row input { accent-color: var(--ink); }
+.book-row input {
+  flex: 0 0 auto;
+  margin-left: auto;
+  accent-color: var(--ink);
+}
+
+.book-cover {
+  position: relative;
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xs);
+  background: var(--surface-strong);
+}
+
+.book-cover img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-cover-fallback {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.book-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 
 .book-title {
-  color: var(--ink);
-  font-weight: 500;
   overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.book-meta {
-  margin-left: auto;
+.book-author {
+  overflow: hidden;
   color: var(--muted);
   font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-formats {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -463,6 +519,34 @@ input::placeholder { color: var(--muted); }
   margin-bottom: 12px;
 }
 
+.task-info {
+  margin-bottom: 16px;
+}
+
+.task-book {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-author,
+.task-detail {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-detail {
+  margin-top: 2px;
+}
+
 .progress {
   flex: 1 1 auto;
   height: 6px;
@@ -477,6 +561,21 @@ input::placeholder { color: var(--muted); }
   height: 100%;
   background: var(--ink);
   transition: width 0.24s ease;
+}
+
+.progress.is-indeterminate i {
+  width: 35%;
+  animation: progress-sweep 1.15s ease-in-out infinite;
+}
+
+.progress--inline {
+  height: 4px;
+  margin-top: 20px;
+}
+
+@keyframes progress-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
 }
 
 #task-percent {

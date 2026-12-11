@@ -68,6 +68,15 @@ class DictClientTest(unittest.TestCase):
         self.assertEqual(opened.call_count, 2)
         self.assertEqual(slept.call_args[0][0], 2)
 
+    def test_retry_uses_increasing_delays(self):
+        error = urllib.error.HTTPError("https://x", 503, "unavailable", None, io.BytesIO(b""))
+        with mock.patch("backend.dict_client.urllib.request.urlopen", side_effect=error) as opened, \
+                mock.patch("backend.dict_client.time.sleep") as slept:
+            with self.assertRaises(DictError):
+                self.client().query("apple", "zh")
+        self.assertEqual(opened.call_count, 4)
+        self.assertEqual([call.args[0] for call in slept.call_args_list], [2, 4, 8])
+
     def test_unavailable_after_retries(self):
         error = urllib.error.HTTPError("https://x", 503, "unavailable", None, io.BytesIO(b""))
         with mock.patch("backend.dict_client.urllib.request.urlopen", side_effect=error), \

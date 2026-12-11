@@ -12,7 +12,7 @@
     books: [],
     book: null,
     fmt: '',
-    target: 'kindle',
+    target: 'epub',
     difficulty: 5,
     gloss: 'zh',
     dictMode: 'default',
@@ -45,12 +45,26 @@
     return /^(en|eng)([-_].*)?$/i.test(String(code || ''));
   }
 
+  function formatSize(bytes) {
+    const size = Number(bytes) || 0;
+    if (size >= 1024 * 1024 * 1024) {
+      return (size / (1024 * 1024 * 1024)).toFixed(1).replace(/\.0$/, '') + 'GB';
+    }
+    if (size >= 1024 * 1024) {
+      return (size / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + 'MB';
+    }
+    if (size >= 1024) {
+      return Math.round(size / 1024) + 'KB';
+    }
+    return size + 'B';
+  }
+
   function errorText(err, fallback) {
     const message = t('err.' + err);
     if (message !== 'err.' + err) {
       return message;
     }
-    return fallback || t('err.internal');
+    return fallback ? t('err.internalDetail', { detail: fallback }) : t('err.internal');
   }
 
   function applyTheme() {
@@ -145,6 +159,11 @@
       return;
     }
     state.target = target;
+    const fmt = target === 'kindle' ? 'AZW3' : 'EPUB';
+    if (state.book && (state.book.formats || []).indexOf(fmt) !== -1) {
+      state.fmt = fmt;
+      activeSeg('#format-group', 'data-fmt', state.fmt);
+    }
     activeSeg('#target-group', 'data-target', state.target);
     updateAvailability();
     saveSettings();
@@ -198,13 +217,28 @@
     state.books.forEach((book) => {
       const row = document.createElement('label');
       row.className = 'book-row' + (state.book && state.book.id === book.id ? ' is-selected' : '');
-      const meta = t('list.meta', {
-        author: book.author || '—',
-        formats: (book.formats || []).join(' / '),
-      });
-      row.innerHTML = '<input type="radio" name="wordwise-book" value="' + book.id + '">' +
-        '<span class="book-title">' + esc(book.title || ('#' + book.id)) + '</span>' +
-        '<span class="book-meta">' + esc(meta) + '</span>';
+      const title = book.title || ('#' + book.id);
+      const author = book.author || '—';
+      const initial = Array.from(title.trim())[0] || '?';
+      const stamp = book.timestamp ? '&t=' + encodeURIComponent(book.timestamp) : '';
+      const coverUrl = '/get/thumb_240_320/' + book.id + '.jpg?size=240x320' + stamp;
+      const formatText = (book.format_info || []).slice(0, 3)
+        .map((item) => item.name + '(' + formatSize(item.size) + ')')
+        .join(' · ');
+      row.innerHTML = '<span class="book-cover" aria-hidden="true">' +
+        '<span class="book-cover-fallback">' + esc(initial) + '</span>' +
+        (book.has_cover === false ? '' : '<img src="' + esc(coverUrl) + '" alt="" loading="lazy">') +
+        '</span>' +
+        '<span class="book-text">' +
+        '<span class="book-title">' + esc(title) + '</span>' +
+        '<span class="book-author">' + esc(author) + '</span>' +
+        (formatText ? '<span class="book-formats">' + esc(formatText) + '</span>' : '') +
+        '</span>' +
+        '<input type="radio" name="wordwise-book" value="' + book.id + '">';
+      const cover = row.querySelector('img');
+      if (cover) {
+        cover.addEventListener('error', () => cover.remove());
+      }
       row.querySelector('input').checked = !!(state.book && state.book.id === book.id);
       row.querySelector('input').addEventListener('change', () => selectBook(book));
       list.appendChild(row);
@@ -214,8 +248,8 @@
   function selectBook(book) {
     state.book = book;
     const formats = book.formats || [];
-    state.fmt = formats.indexOf('AZW3') !== -1 ? 'AZW3' : (formats[0] || '');
-    state.target = FORMAT_TARGET[state.fmt] || 'kindle';
+    state.fmt = formats.indexOf('EPUB') !== -1 ? 'EPUB' : (formats[0] || '');
+    state.target = FORMAT_TARGET[state.fmt] || 'epub';
     document.querySelectorAll('.book-row').forEach((row) => row.classList.remove('is-selected'));
     renderBooks();
     renderFormats();
@@ -341,6 +375,7 @@
       return;
     }
     $('preview-btn').disabled = true;
+    $('preview-progress').hidden = false;
     setStatus('settings-status', t('task.waiting'));
     persistSettings()
       .then(() => apiPost('preview', jobParams()))
@@ -362,6 +397,7 @@
         setStatus('settings-status', errorText(err && err.err, err && err.msg), 'error');
       })
       .finally(() => {
+        $('preview-progress').hidden = true;
         updateAvailability();
       });
   }
@@ -421,17 +457,37 @@
   function renderTask(task) {
     state.task = task;
     const order = ['running', 'paused', 'done', 'failed'];
-    const current = order.indexOf(task.state) === -1 ? 'running' : task.state;
+    const current = order.indexOf(task.state) === -1 ? 'unknown' : task.state;
     $('task-card').hidden = false;
     $('task-state').textContent = t('task.state.' + current);
     $('task-state').className = 'badge badge--' + {
       running: 'running', paused: 'warning', done: 'success', failed: 'danger',
+      unknown: 'warning',
     }[current];
+    $('task-book').textContent = task.title || (task.book_id ? '#' + task.book_id : '');
+    $('task-author').textContent = (task.authors || []).join(', ') || '—';
+    const glossLang = t(task.gloss_lang === 'en' ? 'gloss.en' : 'gloss.zh');
+    $('task-detail').textContent = [
+      task.fmt || '',
+      t(task.target === 'kindle' ? 'target.kindle' : 'target.epub'),
+      t('task.info.level', { level: task.difficulty || 5 }),
+      t('task.info.gloss', { lang: glossLang }),
+    ].filter(Boolean).join(' · ');
     $('task-message').textContent = stageText(task);
+    const indeterminate = task.state === 'running' && task.stage === 'extract' && !task.total;
     const percent = progressPercent(task);
-    $('task-percent').textContent = percent + '%';
-    $('task-bar').style.width = percent + '%';
-    $('task-progress').setAttribute('aria-valuenow', String(percent));
+    $('task-progress').classList.toggle('is-indeterminate', indeterminate);
+    if (indeterminate) {
+      $('task-bar').style.width = '';
+      $('task-percent').textContent = '…';
+      $('task-progress').removeAttribute('aria-valuenow');
+      $('task-progress').setAttribute('aria-busy', 'true');
+    } else {
+      $('task-percent').textContent = percent + '%';
+      $('task-bar').style.width = percent + '%';
+      $('task-progress').setAttribute('aria-valuenow', String(percent));
+      $('task-progress').removeAttribute('aria-busy');
+    }
     $('resume-btn').hidden = ['paused', 'failed'].indexOf(task.state) === -1;
 
     const busy = task.state === 'running' || task.state === 'paused';
@@ -474,6 +530,12 @@
   function progressPercent(task) {
     if (task.state === 'done') {
       return 100;
+    }
+    if (task.stage === 'extract') {
+      if (!task.total) {
+        return 5;
+      }
+      return Math.min(15, 5 + Math.floor(10 * (task.done || 0) / task.total));
     }
     if (task.stage === 'fetch' && task.total) {
       return Math.min(95, 15 + Math.floor(75 * (task.done || 0) / task.total));

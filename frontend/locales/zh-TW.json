@@ -49,6 +49,7 @@
   "task.state.paused": "已暫停",
   "task.state.done": "已完成",
   "task.state.failed": "已失敗",
+  "task.state.unknown": "未知狀態",
   "task.stage.extract": "正在讀取正文…",
   "task.stage.match": "正在比對單字…",
   "task.stage.fetch": "正在查詢釋義 {done} / {total}",
@@ -56,6 +57,8 @@
   "task.waiting": "正在準備…",
   "task.pausedHint": "任務已暫停，稍後可以繼續產生。",
   "task.failedHint": "任務失敗：{msg}",
+  "task.info.level": "難度 {level}",
+  "task.info.gloss": "{lang}釋義",
   "result.annotations": "註釋數量",
   "result.lemmas": "詞條數量",
   "result.fetched": "新查詢",
@@ -76,6 +79,7 @@
   "err.book.drm": "這本書有 DRM，無法讀取正文",
   "err.book.not_english": "這本書的語言不是英文",
   "err.book.no_match": "依目前難度沒有比對到單字，試試調高難度",
+  "err.task.interrupted": "服務重新啟動導致任務中斷，可以點擊「繼續產生」恢復。",
   "err.dict.token_invalid": "詞典 Token 無效或被停用",
   "err.dict.quota_exceeded": "今天的查詢額度已用完，明天可以繼續",
   "err.dict.unavailable": "詞典服務暫時無法使用，稍後可以繼續",
@@ -86,5 +90,6 @@
   "err.import.failed": "註解版入庫失敗，下載位址仍然可用",
   "err.user.need_login": "請先登入",
   "err.permission.not_admin": "只有管理員可以使用這個工具",
-  "err.internal": "產生失敗，請稍後再試"
+  "err.internal": "產生失敗，請稍後再試",
+  "err.internalDetail": "內部錯誤：{detail}"
 }

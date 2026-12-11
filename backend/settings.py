@@ -17,7 +17,7 @@ def default_token() -> str:
 DEFAULT_CONFIG = {
     "difficulty": 5,
     "gloss_lang": "zh",
-    "target": "kindle",
+    "target": "epub",
     "dict_mode": "default",
     "dict_base": DEFAULT_DICT_BASE,
     "dict_token": default_token(),
@@ -119,7 +119,7 @@ def normalize_config(raw: dict) -> dict:
     gloss_lang = str(raw.get("gloss_lang", config["gloss_lang"]))
     config["gloss_lang"] = gloss_lang if gloss_lang in GLOSS_LANGS else "zh"
     target = str(raw.get("target", config["target"]))
-    config["target"] = target if target in TARGETS else "kindle"
+    config["target"] = target if target in TARGETS else "epub"
     dict_base = raw.get("dict_base") or config["dict_base"]
     config["dict_base"] = dict_base if is_valid_base_url(str(dict_base)) else DEFAULT_DICT_BASE
     token = raw.get("dict_token")

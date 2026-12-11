@@ -49,6 +49,7 @@
   "task.state.paused": "已暂停",
   "task.state.done": "已完成",
   "task.state.failed": "已失败",
+  "task.state.unknown": "未知状态",
   "task.stage.extract": "正在读取正文…",
   "task.stage.match": "正在匹配单词…",
   "task.stage.fetch": "正在查询释义 {done} / {total}",
@@ -56,6 +57,8 @@
   "task.waiting": "正在准备…",
   "task.pausedHint": "任务已暂停，稍后可以继续生成。",
   "task.failedHint": "任务失败：{msg}",
+  "task.info.level": "难度 {level}",
+  "task.info.gloss": "{lang}释义",
   "result.annotations": "注释数量",
   "result.lemmas": "词条数量",
   "result.fetched": "新查询",
@@ -76,6 +79,7 @@
   "err.book.drm": "这本书有 DRM，无法读取正文",
   "err.book.not_english": "这本书的语言不是英文",
   "err.book.no_match": "按当前难度没有匹配到单词，试试调高难度",
+  "err.task.interrupted": "服务重启导致任务中断，可以点击“继续生成”恢复。",
   "err.dict.token_invalid": "词典 Token 无效或被禁用",
   "err.dict.quota_exceeded": "今天的查询额度已用完，明天可以继续",
   "err.dict.unavailable": "词典服务暂时不可用，稍后可以继续",
@@ -86,5 +90,6 @@
   "err.import.failed": "注解版入库失败，下载地址仍然可用",
   "err.user.need_login": "请先登录",
   "err.permission.not_admin": "只有管理员可以使用这个工具",
-  "err.internal": "生成失败，请稍后重试"
+  "err.internal": "生成失败，请稍后重试",
+  "err.internalDetail": "内部错误：{detail}"
 }

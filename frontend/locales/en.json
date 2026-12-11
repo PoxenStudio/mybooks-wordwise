@@ -49,6 +49,7 @@
   "task.state.paused": "Paused",
   "task.state.done": "Done",
   "task.state.failed": "Failed",
+  "task.state.unknown": "Unknown",
   "task.stage.extract": "Reading text…",
   "task.stage.match": "Matching words…",
   "task.stage.fetch": "Fetching glosses {done} / {total}",
@@ -56,6 +57,8 @@
   "task.waiting": "Preparing…",
   "task.pausedHint": "The task is paused. You can resume later.",
   "task.failedHint": "Task failed: {msg}",
+  "task.info.level": "Level {level}",
+  "task.info.gloss": "{lang} glosses",
   "result.annotations": "Annotations",
   "result.lemmas": "Lemmas",
   "result.fetched": "New lookups",
@@ -76,6 +79,7 @@
   "err.book.drm": "This book has DRM and cannot be read",
   "err.book.not_english": "This book's language is not English",
   "err.book.no_match": "No words matched at this level. Try a higher level.",
+  "err.task.interrupted": "The task was interrupted by a service restart. You can resume it.",
   "err.dict.token_invalid": "The dictionary token is invalid or disabled",
   "err.dict.quota_exceeded": "Today's lookup quota is used up. Resume tomorrow.",
   "err.dict.unavailable": "The dictionary service is unavailable. Try again later.",
@@ -86,5 +90,6 @@
   "err.import.failed": "Import failed, but the download is still available",
   "err.user.need_login": "Please sign in",
   "err.permission.not_admin": "Only administrators can use this tool",
-  "err.internal": "Generation failed. Try again later."
+  "err.internal": "Generation failed. Try again later.",
+  "err.internalDetail": "Internal error: {detail}"
 }
