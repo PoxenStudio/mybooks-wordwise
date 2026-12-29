@@ -862,7 +862,7 @@ class ResumeHandler(BaseHandler):
             return {"err": "task.not_found", "msg": "task not found"}
         if task.get("state") not in ("paused", "failed"):
             return {"err": "params.invalid", "msg": "task is not resumable"}
-        if _running_task_for_book(task["book_id"]):
+        if _running_task_for_book(task["book_id"], exclude_id=task_id):
             return {"err": "task.running", "msg": "task already running"}
         _update_task(task_id, state="running", message="", error="")
         logging.info("%s resume task=%s", LOG, task_id)
@@ -914,12 +914,15 @@ class DownloadHandler(BaseHandler):
                 self.write(chunk)
 
 
-def _running_task_for_book(book_id: int):
+def _running_task_for_book(book_id: int, exclude_id: str = None):
     for entry in os.listdir(_tasks_dir()):
         if not entry.endswith(".json"):
             continue
+        task_id = entry[:-5]
+        if exclude_id and task_id == exclude_id:
+            continue
         try:
-            task = _read_task(entry[:-5])
+            task = _read_task(task_id)
         except (OSError, ValueError):
             continue
         if task.get("book_id") == book_id and task.get("state") in ("running", "paused"):
